@@ -1,0 +1,21 @@
+.nf-bar,.nf-extra{display:flex;align-items:center;font:400 12px/16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:rgb(var(--ig-secondary-text,142,142,142))}
+.nf-bar{justify-content:space-between;gap:8px;padding:4px 16px 8px}
+button.nf-action{background:none;border:0;padding:0;color:rgb(var(--ig-link,0,149,246));cursor:pointer;white-space:nowrap}
+.nf-bar .nf-action{font:600 12px/18px system-ui}
+.nf-bar .nf-action:hover{opacity:.72}
+[role=dialog] div[style*="--x-paddingInline"]:has(> div > div > [data-nf]){padding-inline:8px!important}
+.nf-line{display:flex!important;align-items:center!important;flex-wrap:nowrap!important;justify-content:flex-start!important}
+.nf-line>:first-child,.nf-line>:last-child{flex:none!important}
+.nf-line>:nth-child(2){flex:1 1 0!important;min-width:0!important;justify-content:flex-start!important;overflow:hidden;text-align:start!important}
+.nf-line>:nth-child(2) :is(div,span,a){min-width:0!important;max-width:100%;white-space:nowrap!important;text-overflow:ellipsis;overflow:hidden}
+.nf-line>:nth-child(2) svg{flex-shrink:0}
+.nf-line>.nf-extra{flex:none;gap:12px;margin-inline-start:8px;white-space:nowrap;font-size:11px}
+.nf-line button.nf-action{display:grid;place-items:center;width:32px;height:32px;border-radius:8px;background:rgb(var(--ig-secondary-button-background,240,242,245));color:rgb(var(--ig-primary-text,12,16,20))}
+.nf-line button.nf-action:hover{filter:brightness(.93)}
+.nf-action svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.nf-status{display:flex;align-items:center;min-width:0;gap:6px;white-space:nowrap}
+.nf-status>[role=status]{overflow:hidden;text-overflow:ellipsis}
+.nf-age{flex:none}
+.nf-age:not(:empty)::before{content:"·";margin-right:6px}
+.nf-bar .nf-action{flex:none}
+@media(max-width:460px){.nf-status{font-size:11px;gap:3px}.nf-bar{padding-inline:8px}}

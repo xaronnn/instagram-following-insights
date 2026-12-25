@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Following Insights for Instagram",
-  "version": "1.6.0",
-  "description": "Highlights accounts that don't follow you back in Instagram's native Following list.",
+  "version": "1.7.0",
+  "description": "Highlights accounts that don't follow you back in your Instagram Following list and on profiles you follow.",
   "content_scripts": [
     {
       "matches": [

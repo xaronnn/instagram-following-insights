@@ -52,6 +52,7 @@
     return hotRead;
   }
   chrome.storage.onChanged.addListener((changes,area)=>{
+    if(area==='local' && profile?.key && changes[profile.key]) showProfile(profile,changes[profile.key].newValue);
     if(area!=='local' || !changes[hotKey]) return;
     const snapshot=changes[hotKey].newValue;
     hotRead=Promise.resolve(snapshot);
@@ -84,7 +85,7 @@
         if (until > Date.now()) throw Error('Try again at '+stamp(until));
         signal.throwIfAborted();
         const old = saved[key];
-        if (target && !old?.rows.some(r=>r.id===target.id)) throw Error('Account not found.');
+        if (target && !s.dots && !old?.rows.some(r=>r.id===target.id)) throw Error('Account not found.');
         limits.next = Date.now()+60000;
         if (!target) limits.full = Date.now()+1800000;
         await db.set({limits});
@@ -93,12 +94,13 @@
         let snapshot;
         try {
           if (target) {
-            const data = await request('/api/v1/users/web_profile_info/?username='+encodeURIComponent(target.username),signal);
-            const u = data.data?.user;
-            if (String(u?.id)!==target.id || typeof u.follows_viewer!=='boolean' ||
-                typeof u.followed_by_viewer!=='boolean') throw Error('Unable to verify profile.');
-            snapshot = {...old,rows:old.rows.filter(r=>r.id!==target.id || u.followed_by_viewer)
-              .map(r=>r.id===target.id ? {...r,verified:u.is_verified,back:u.follows_viewer,checked:Date.now()} : r)};
+            const fans=await read(s.id,'followers',s.fans ?? null,signal);
+            const back=fans.has(target.id) || [...fans.values()].some(u=>
+              aliases(u).includes(target.id) || u.username.toLowerCase()===target.username.toLowerCase());
+            const checked=Date.now();
+            snapshot=target.id
+              ? {...old,rows:old.rows.map(r=>r.id===target.id ? {...r,back,checked} : r)}
+              : {...old,profiles:{...old.profiles,[target.username]:{username:target.username,back,checked}}};
           } else {
             const following = await read(s.id,'following',s.total,signal);
             info.textContent = 'Checking followers…';
@@ -146,7 +148,7 @@
       if (seen.has(cursor)) throw Error('cursor');
       seen.add(cursor);
       const url = new URL('/api/v1/friendships/'+id+'/'+kind+'/', location.origin);
-      url.searchParams.set('count',String(Math.min(count || 1, 200)));
+      url.searchParams.set('count',String(Math.min(count ?? 100, 200)));
       if (kind==='following') url.searchParams.set('order','date_followed_latest');
       if (cursor) url.searchParams.set('max_id',cursor);
       if (seen.size > 15) throw Error('Page limit reached.');
@@ -159,10 +161,11 @@
         users.set(String(key),u);
       }
       cursor = data.next_max_id;
-    } while (cursor && users.size < count);
+      if(!cursor && (data.has_more || (kind==='followers' && data.should_limit_list_of_followers))) throw Error('Incomplete list');
+    } while (cursor && (count===null || users.size < count));
     if (new Set([...users.values()].map(u=>u.username.toLowerCase())).size !== users.size)
       throw Error('Duplicate username');
-    if (users.size !== count) throw Error(kind+' '+users.size+'/'+count);
+    if (count!==null && users.size !== count) throw Error(kind+' '+users.size+'/'+count);
     return users;
   }
 
@@ -175,7 +178,84 @@
     return b;
   }
 
+  function refreshIcon(name,action) {
+    const update=button('',action);
+    update.title='Refresh @'+name;
+    update.setAttribute('aria-label',update.title);
+    const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    icon.setAttribute('viewBox','0 0 24 24');
+    icon.setAttribute('aria-hidden','true');
+    const path=document.createElementNS(icon.namespaceURI,'path');
+    path.setAttribute('d','M20 5v6h-6 M20 11a8 8 0 1 0-2 6.4');
+    icon.append(path);
+    update.append(icon);
+    return update;
+  }
+
+  let profile;
+  function profileTarget(snapshot,name) {
+    if(snapshot?.version!==3) return;
+    return snapshot.rows.find(r=>r.username.toLowerCase()===name) ??
+      (Object.hasOwn(snapshot.profiles || {},name) ? snapshot.profiles[name] : {username:name});
+  }
+
+  function showProfile(s,data) {
+    if(profile!==s) return;
+    const target=profileTarget(data,s.name);
+    s.target=target;
+    s.label.textContent=target?.back===false ? "Doesn't follow you" : '';
+    s.bar.hidden=!target;
+    s.info.textContent='';
+    if(target) s.update.title='Refresh @'+s.name+(typeof target.back==='boolean' ?
+      ' · Checked '+ago(target.checked || data.time) : '');
+  }
+
+  function profileCheck() {
+    const name=location.pathname.match(/^\/([\w.]+)\/?$/)?.[1].toLowerCase();
+    const header=name ? document.querySelector('header') : null;
+    const own=header?.querySelector('a[href*="/accounts/edit"]');
+    const links=header && !own ? [...document.querySelectorAll('a[href^="/"] img')]
+      .map(img=>img.closest('a')).filter(a=>!a.closest('main,header,[role=dialog]') && /^\/[\w.]+\/$/.test(a.pathname)) : [];
+    const owners=new Set(links.map(a=>a.pathname.split('/')[1].toLowerCase()));
+    const owner=owners.size===1 && [...owners][0];
+    const dots=header && [...header.querySelectorAll('svg')].find(svg=>svg.querySelectorAll('circle').length===3)?.closest('button,[role=button]');
+    const following=header?.querySelector('button svg[width="12"]') ||
+      [...(header?.querySelectorAll('button')||[])].some(b=>/^(following|takiptesin)$/i.test(b.innerText.trim()));
+    const valid=owner && owner!==name && dots && following &&
+      [...header.querySelectorAll('h1,h2,[role=heading]')].some(h=>h.textContent.trim().toLowerCase()===name);
+    if(profile && (!valid || profile.name!==name || profile.owner!==owner || profile.dots!==dots || !profile.bar.isConnected)) {
+      profile.controller.abort();
+      profile.bar.remove();
+      profile=null;
+    }
+    if(!valid || profile) return;
+    const bar=document.createElement('span');
+    bar.className='nf-profile';
+    bar.hidden=true;
+    const label=document.createElement('span'),info=document.createElement('span');
+    info.role='status';
+    const controller=new AbortController();
+    const s=profile={name,owner,dots,bar,label,info,controller,signal:controller.signal};
+    const update=s.update=refreshIcon(name,async()=>{
+      if(!s.target || s.busy) return;
+      update.disabled=true;
+      await refresh(s,s.target);
+      update.disabled=false;
+    });
+    bar.append(label,update,info);
+    dots.after(bar);
+    (async()=>{
+      const keys=db.getKeys ? await db.getKeys() : Object.keys(await db.get(null));
+      const matches=keys.filter(k=>k.startsWith('nf:'+owner+':') && /^\d+$/.test(k.split(':')[2]));
+      if(matches.length!==1 || profile!==s) return;
+      s.key=matches[0];
+      s.id=s.key.split(':')[2];
+      showProfile(s,(await db.get(s.key))[s.key]);
+    })().catch(()=>{bar.hidden=true;});
+  }
+
   function draw(s,data) {
+    if(s.dots) return showProfile(s,data);
     s.time=data.time;
     s.error=false;
     updateAge(s);
@@ -232,17 +312,8 @@
       const extra=document.createElement('div');
       extra.className='nf-extra';
       if(rank<2) extra.append("Doesn't follow you");
-      const update=button('',()=>refresh(s,s.rows.get(name)));
-      update.title='Refresh @'+name;
-      update.setAttribute('aria-label',update.title);
+      const update=refreshIcon(name,()=>refresh(s,s.rows.get(name)));
       extra.append(update);
-      const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');
-      icon.setAttribute('viewBox','0 0 24 24');
-      icon.setAttribute('aria-hidden','true');
-      const path=document.createElementNS(icon.namespaceURI,'path');
-      path.setAttribute('d','M20 5v6h-6 M20 11a8 8 0 1 0-2 6.4');
-      icon.append(path);
-      update.append(icon);
       line.insertBefore(extra,line.lastElementChild);
     }
     // Only bring Instagram's own pagination indicator into view.
@@ -282,6 +353,7 @@
   }
 
   function check() {
+    profileCheck();
     const clicked=opening?.route===location.pathname && opening.until>Date.now();
     const d=[...document.querySelectorAll('[role=dialog]')].find(el=>
       ((clicked || active?.d===el) && el.querySelector("input")) || /^(Following|Takip edilenler|Takiptesin|Takip edilen)$/i.test(el.innerText.trim().split('\n')[0]));
@@ -341,7 +413,8 @@
     if(active && active.list.isConnected && active.bar.isConnected && active.route===location.pathname) {
       if(!records.some(r=>active.native.contains(r.target) &&
         !r.target.closest?.('.nf-extra') && [...r.addedNodes,...r.removedNodes].some(n=>!n.classList?.contains('nf-extra')))) return;
-    } else if(!active && !document.querySelector('[role=dialog]')) return;
+    } else if(!active && !profile && !document.querySelector('[role=dialog],header h2,header h1')) return;
+    if(profile?.bar.isConnected && records.every(r=>profile.bar.contains(r.target))) return;
     schedule();
   }).observe(document.body,{childList:true,subtree:true});
   document.addEventListener('visibilitychange',schedule);

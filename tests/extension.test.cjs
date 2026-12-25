@@ -53,7 +53,7 @@ test('localized Following opens, Followers does not',()=>{
   const ctx={document:{addEventListener:(_,fn)=>click=fn,querySelectorAll:()=>[dialog]},
     location:{pathname:'/sample/'},profileStats:()=>({link,followers})};
   vm.runInNewContext(source.slice(source.indexOf('  let active,opening'),source.indexOf('  const path =')),ctx);
-  const select=source.slice(source.indexOf('    const clicked='),source.indexOf('    const own='))+';return d';
+  const select=source.slice(source.indexOf('    const clicked='),source.indexOf('    const own=',source.indexOf('    const clicked=')))+';return d';
   click({target:{closest:()=>link}});
   assert.equal(vm.runInNewContext('(()=>{'+select+'})()',ctx),dialog);
   dialog.innerText='Seguidores';
@@ -82,4 +82,23 @@ test('native cache reuses only complete lists until expiry',()=>{
   }
   load(); assert.equal(load(),1); assert.equal(requests,1);
   now=900001; complete=false; load(); load(); assert.equal(requests,3);
+});
+test('profile labels require a verified negative and share list updates',()=>{
+  const {showProfile,profile}=vm.runInNewContext(source.slice(source.indexOf('  let profile;'),source.indexOf('  function profileCheck'))+
+    ';profile={name:"sample",bar:{},label:{},info:{},update:{}};({showProfile,profile})',{ago:()=>'now'});
+  const snapshot={version:3,rows:[{username:'Sample',back:false}]};
+  showProfile(profile,snapshot);
+  assert.equal(profile.label.textContent,"Doesn't follow you");
+  snapshot.rows[0].back=true;
+  showProfile(profile,snapshot);
+  assert.equal(profile.label.textContent,'');
+  snapshot.rows=[];
+  showProfile(profile,snapshot);
+  assert.equal(profile.label.textContent,'');
+  assert.equal(profile.bar.hidden,false);
+  snapshot.profiles={sample:{username:'sample',back:false,checked:1}};
+  showProfile(profile,snapshot);
+  assert.equal(profile.label.textContent,"Doesn't follow you");
+  showProfile(profile,undefined);
+  assert.equal(profile.bar.hidden,true);
 });

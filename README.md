@@ -19,6 +19,12 @@ See who doesn't follow you back on Instagram. This Chromium browser extension ad
 
 No build step or separate sign-in is required. To update, replace the files in the same folder, reload the extension and refresh Instagram. You can also [download the source](https://github.com/xaronnn/instagram-following-insights/archive/refs/heads/main.zip).
 
+## Check a profile
+
+Open your own Following list once to build the local cache. Then visit a profile you follow. **Doesn't follow you** appears beside the three-dot menu when the cached comparison confirms it. Visiting a profile does not trigger an extra comparison request.
+
+Use the circular arrow to check that account again. This reads your follower list, which can take multiple requests, and updates the stored result. A newly followed account may show only the arrow until checked. If the extension cannot identify your account or the profile controls, it leaves the header unchanged.
+
 ## Reading your list
 
 | What you see | What it means |
